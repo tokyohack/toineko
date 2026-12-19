@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>toineko — ヤマト運輸 追跡URL生成</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; }
+  h1 { font-size: 1.4rem; margin-bottom: .2rem; }
+  .lead { margin-top: 0; opacity: .75; }
+  label { display: block; margin-bottom: .3rem; font-weight: 600; }
+  input[type=text] { width: 100%; box-sizing: border-box; font-size: 1.15rem; padding: .6rem .7rem; letter-spacing: .02em; }
+  button { font-size: 1rem; padding: .55rem 1rem; margin-top: .7rem; cursor: pointer; }
+  .error { color: #c62828; margin-top: .6rem; }
+  .result { margin-top: 1.5rem; padding: 1rem; border: 1px solid #8884; border-radius: 8px; }
+  .result[hidden] { display: none; }
+  .url { word-break: break-all; font-family: ui-monospace, Consolas, monospace; }
+  .meta { margin: .6rem 0 0; opacity: .75; font-size: .9rem; }
+  a.open { display: inline-block; margin-top: .6rem; }
+</style>
+</head>
+<body>
+<h1>toineko</h1>
+<p class="lead">送り状番号を入れると、ヤマト運輸の荷物お問い合わせ GET URL を表示します。</p>
+
+<label for="no">送り状番号（12桁）</label>
+<input id="no" type="text" inputmode="numeric" autocomplete="off" placeholder="12桁の数字">
+<button id="go" type="button">URLを生成</button>
+<div id="error" class="error" hidden></div>
+
+<div id="result" class="result" hidden>
+  <div class="url" id="url"></div>
+  <div class="meta">id: <span id="id"></span></div>
+  <a id="open" class="open" target="_blank" rel="noopener">追跡ページを開く</a>
+  <br>
+  <button id="copy" type="button">URLをコピー</button>
+  <span id="copied" class="meta" hidden>コピーしました</span>
+</div>
+
+<details class="meta" style="margin-top:2rem">
+  <summary>id の作り方</summary>
+  <pre style="white-space:pre-wrap">q  = (2 * (n % 7)) % 7 + 1
+r  = n / 100000 の整数部分 - 9625
+id = (q * 10000000 + r) を16進数にしたもの</pre>
+  <p>9625 は Web Archive にあったURL（<a href="https://web.archive.org/web/20250801070245/https://toi.kuronekoyamato.co.jp/cgi-bin/tneko?type=1&amp;no01=335062473620&amp;id=0000CB9147" target="_blank" rel="noopener">例</a>）の no01 と id から出した値です。</p>
+</details>
+
+<script>
+function normalize(s) {
+  return s.replace(/[^0-9]/g, '');
+}
+
+// 送り状番号から id を計算する（2026-12-19 時点の実測式）
+function computeId(n) {
+  const q = (2 * (n % 7)) % 7 + 1;
+  const r = Math.floor(n / 100000) - 9625;
+  return (q * 10000000 + r).toString(16);
+}
+
+function buildUrl(no) {
+  const id = computeId(Number(no));
+  return {
+    id,
+    url: 'https://toi.kuronekoyamato.co.jp/cgi-bin/tneko?type=1&no01=' + no + '&id=' + id
+  };
+}
+
+function render() {
+  const no = normalize(document.getElementById('no').value);
+  const err = document.getElementById('error');
+  const result = document.getElementById('result');
+  if (no.length !== 12) {
+    err.textContent = '送り状番号は12桁の数字で入力してください。';
+    err.hidden = false;
+    result.hidden = true;
+    return;
+  }
+  err.hidden = true;
+  const { id, url } = buildUrl(no);
+  document.getElementById('id').textContent = id;
+  document.getElementById('url').textContent = url;
+  document.getElementById('open').href = url;
+  document.getElementById('copied').hidden = true;
+  result.hidden = false;
+}
+
+document.getElementById('go').addEventListener('click', render);
+document.getElementById('no').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') render();
+});
+document.getElementById('copy').addEventListener('click', async () => {
+  const url = document.getElementById('url').textContent;
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const t = document.createElement('textarea');
+    t.value = url;
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+  document.getElementById('copied').hidden = false;
+});
+</script>
+</body>
+</html>
